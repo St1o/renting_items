@@ -98,7 +98,7 @@ def snapshot(request):
             owner_rating=users_rating(i.owner,"owner"),name=i.name,description=i.description,category=i.category,
             daily_price=i.daily_price,status=i.status,tag=i.tag,serial=i.serial,identity_confirmed=i.identity_confirmed,
             components=i.components,cell=i.cell_id,charge_required=i.charge_required,charge_level=i.charge_level,
-            charging_connected=i.charging_connected,independent_check=i.independent_check,safety_reports=i.safety_reports,
+            charging_connected=i.charging_connected,charge_ready_at=i.charge_ready_at,independent_check=i.independent_check,safety_reports=i.safety_reports,
             publish_after=i.publish_after,owner_collect_due=i.owner_collect_due) for i in visible_items],
         "rentals":list(rentals.values("id","item_id","renter_id","renter__username","state","days","total","taken_at",
             "inspection_due","started_at","due_at","returned_at","reserved_until","return_requested_at")),

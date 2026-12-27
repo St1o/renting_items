@@ -103,8 +103,20 @@ def sweep():
         elif r.state in ("active","return_due") and r.due_at and t>=r.due_at+timedelta(hours=24) and not r.return_requested_at:
             r.state="lost";r.save();release_post(r);settle(r)
             open_claim(r.renter,r.item,r,"Нет возврата через 24 часа после срока. Начат разбор.")
-    for item in Item.objects.filter(status="charging",charge_ready_at__lte=t,charging_connected=True):
-        item.charge_level=100;item.charge_ready_at=None;item.status=available(item);item.save()
+    # Recover fully charged items blocked by the earlier charge-button behavior.
+    for item in Item.objects.filter(status="charging",charge_required=True,charge_level__gte=80):
+        last=Event.objects.filter(item=item,kind__in=["published","demo_initialized","identity_bound","relist_requested"]).order_by("-at","-pk").first()
+        item.charge_ready_at=None
+        item.status=available(item) if last and last.kind in ("published","demo_initialized") else "ready"
+        item.save()
+        event(None,"charge_ready_recovered","Заряда достаточно. Ожидание зарядки снято.",item)
+    for item in Item.objects.filter(status__in=["charging","ready"],charge_ready_at__lte=t,charging_connected=True):
+        awaiting_publication = item.status == "ready"
+        item.charge_level=100
+        item.charge_ready_at=None
+        if not awaiting_publication:
+            item.status=available(item)
+        item.save()
         event(None,"charged","Симулятор подтвердил готовность заряда.",item)
     for item in Item.objects.filter(status="paused",publish_after__lte=t):
         item.status=available(item);item.save()
@@ -183,8 +195,22 @@ def action(user, kind, data):
         elif kind=="charge":
             require(item.status in ("charging","ready","available"),"Этот статус не допускает зарядку.")
             require(item.charge_required,"Для этой вещи зарядка не предусмотрена.")
-            item.charging_connected=True;item.charge_ready_at=t+timedelta(minutes=30);item.status="charging";item.save()
-            event(user,"charge_connected","Симулятор подключён к совместимому зарядному месту.",item)
+            already_charging = item.charging_connected and item.charge_ready_at and item.charge_ready_at > t
+            item.charging_connected=True
+            if item.charge_level >= 80:
+                item.charge_ready_at=None
+                if item.status == "charging":
+                    item.status=available(item)
+                message="Заряда достаточно. Ожидание зарядки не требуется."
+            else:
+                if not already_charging:
+                    item.charge_ready_at=t+timedelta(minutes=30)
+                if item.status != "ready":
+                    item.status="charging"
+                message="Зарядка подключена. Готовность через 30 минут от первого подключения."
+            item.save()
+            event(user,"charge_connected",message,item)
+            return {"message":message,"item":item.pk}
         elif kind=="withdraw":
             live=item.rental_set.filter(state__in=Rental.ACTIVE).first()
             if live:

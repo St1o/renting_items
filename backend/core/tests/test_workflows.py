@@ -309,3 +309,70 @@ def test_snapshot_has_stable_cell_and_order_sorting(demo):
     d["cell"].door_open=True;d["cell"].save()
     snapshot=d["a"].get("/api/state/").data
     assert [c["number"] for c in snapshot["cells"]]==[1,2,3]
+
+
+@pytest.mark.parametrize("level", [80, 100])
+def test_charging_ready_item_does_not_block_rental(demo, level):
+    d=demo
+    item=d["item"]
+    item.charge_required=True
+    item.charge_level=level
+    item.save()
+    assert act(d["o"],"charge",{"item":item.pk}).status_code==200
+    item.refresh_from_db()
+    assert item.status=="available" and item.charge_ready_at is None
+    assert item.charge_level==level
+    book(d)
+
+def test_repeated_charge_does_not_restart_deadline(demo):
+    d=demo
+    item=d["item"]
+    item.charge_required=True
+    item.charge_level=10
+    item.save()
+    assert act(d["o"],"charge",{"item":item.pk}).status_code==200
+    item.refresh_from_db()
+    due=item.charge_ready_at
+    assert item.status=="charging" and due is not None
+    act(d["a"],"advance",{"seconds":300})
+    assert act(d["o"],"charge",{"item":item.pk}).status_code==200
+    item.refresh_from_db()
+    assert item.charge_ready_at==due
+    snapshot=d["o"].get("/api/state/").data
+    row=next(i for i in snapshot["items"] if i["id"]==item.pk)
+    assert row["charge_ready_at"]==due
+    act(d["a"],"advance",{"seconds":1500})
+    item.refresh_from_db()
+    assert item.status=="available" and item.charge_level==100
+
+def test_charging_before_publication_keeps_owner_approval(demo):
+    d=demo
+    item=d["item"]
+    item.charge_required=True
+    item.charge_level=10
+    item.status="ready"
+    item.save()
+    assert act(d["o"],"charge",{"item":item.pk}).status_code==200
+    act(d["a"],"advance",{"seconds":1800})
+    item.refresh_from_db()
+    assert item.status=="ready" and item.charge_level==100
+    assert act(d["c"],"book",{"item":item.pk,"rules_accepted":True}).status_code==400
+    assert act(d["o"],"publish",{"item":item.pk}).status_code==200
+    book(d)
+
+
+@pytest.mark.parametrize("published, expected", [(True,"available"),(False,"ready")])
+def test_legacy_full_charge_is_recovered_without_publishing_drafts(demo,published,expected):
+    d=demo
+    item=d["item"]
+    item.charge_required=True
+    item.charge_level=100
+    item.charging_connected=True
+    item.charge_ready_at=now()+timedelta(minutes=30)
+    item.status="charging"
+    item.save()
+    Event.objects.create(actor=d["owner"],item=item,kind="published" if published else "identity_bound",
+        description="Previous state",at=now())
+    assert d["o"].get("/api/state/").status_code==200
+    item.refresh_from_db()
+    assert item.status==expected and item.charge_ready_at is None

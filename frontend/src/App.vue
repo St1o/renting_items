@@ -145,7 +145,7 @@ function scoreClaim(c:any){selectedClaim.value=c;claimNote.value=c.decision||'';
 
 <Dialog v-model:visible="dialog" modal :header="freshItem?.name" class="detail-dialog" :style="{width:'920px',maxWidth:'96vw'}">
  <template v-if="freshItem">
- <div class="detail-grid"><section><div class="detail-art"><ItemArt :category="freshItem.category"/></div><p class="muted">{{freshItem.description}}</p><div class="facts"><span>Статус<b>{{names[freshItem.status]}}</b></span><span>Стоимость<b>{{money(freshItem.daily_price)}} / сутки</b></span><span>Владелец<b>{{freshItem.owner_name}}</b></span><span>Номер экземпляра<b>P-{{String(freshItem.id).padStart(4,'0')}}</b></span><span>Метка<b>{{freshItem.tag||'Ещё не привязана'}}</b></span><span>Комплект<b>{{freshItem.components.join(', ')}}</b></span></div>
+ <div class="detail-grid"><section><div class="detail-art"><ItemArt :category="freshItem.category"/></div><p class="muted">{{freshItem.description}}</p><div class="facts"><span>Статус<b>{{names[freshItem.status]}}</b></span><span>Стоимость<b>{{money(freshItem.daily_price)}} / сутки</b></span><span>Владелец<b>{{freshItem.owner_name}}</b></span><span>Номер экземпляра<b>P-{{String(freshItem.id).padStart(4,'0')}}</b></span><span>Метка<b>{{freshItem.tag||'Ещё не привязана'}}</b></span><span v-if="freshItem.charge_required">Заряд<b>{{freshItem.charge_level}}%</b></span><span>Комплект<b>{{freshItem.components.join(', ')}}</b></span></div>
  <div v-if="myPhotoList.length" class="photo-grid"><a v-for="p in myPhotoList" :key="p.id" @click="selectedPhoto=p"><PhotoView :id="p.id"/><small>{{p.kind}} · {{p.width}}×{{p.height}}</small></a></div>
  <template v-if="isOwner||latestRental"><h3>Снимки экземпляра</h3><label>Этап<select v-model="photoKind"><option v-if="isOwner" value="catalog">Обложка</option><option v-if="isOwner&&['draft','ready'].includes(freshItem.status)" value="baseline">Первичный эталон</option><template v-if="latestRental"><option value="issue">Выдача</option><option value="return">Возврат</option><option value="damage">Повреждение</option></template></select></label><input type="file" accept="image/jpeg,image/png,image/webp" @change="uploadPhoto" :disabled="s.busy"><small class="muted">Оригинал сохраняется отдельно. JPEG / PNG / WebP, до 10 МБ.</small></template>
  </section><section class="detail-actions">
@@ -163,7 +163,15 @@ function scoreClaim(c:any){selectedClaim.value=c;claimNote.value=c.decision||'';
   <div v-if="isOwner" class="panel"><h3>Паспорт и размещение</h3><Button v-if="freshItem.status==='withdrawn'" label="Разместить повторно" severity="secondary" @click="s.act('relist',{item:freshItem.id})"/>
    <template v-if="freshItem.status==='draft'"><p class="muted">Сначала загрузите снимок «Первичный эталон».</p><label>Нанесённая метка<input v-model="tag"></label><label>Повторно считанная метка<input v-model="observedTag"></label><label>Серийный номер<input v-model="serial"></label><label>Ячейка<select v-model="cell"><option v-for="c in s.state.cells.filter((c:any)=>!c.present&&!c.door_open&&!c.fault&&!items.some((i:any)=>i.cell===c.id))" :value="c.id">Ячейка {{c.number}}</option></select></label><Button label="Инициализировать экземпляр" :disabled="s.busy" @click="s.act('initialize',{item:freshItem.id,tag,observed_tag:observedTag,serial,cell})"/></template>
    <Button v-if="['ready','paused'].includes(freshItem.status)" label="Опубликовать" :disabled="s.busy" @click="s.act('publish',{item:freshItem.id})"/>
-   <Button v-if="freshItem.charge_required&&['charging','ready','available'].includes(freshItem.status)" label="Подключить зарядку · симулятор" severity="secondary" :disabled="s.busy" @click="s.act('charge',{item:freshItem.id})"/>
+   <div v-if="freshItem.charge_required" class="rules-box">
+    <b>Заряд {{freshItem.charge_level}}%</b>
+    <p v-if="freshItem.charge_level>=80" class="good">Заряда достаточно для выдачи.</p>
+    <p v-else-if="freshItem.charging_connected&&freshItem.charge_ready_at">Зарядка подключена. Готовность {{date(freshItem.charge_ready_at)}}.</p>
+    <p v-else>Нужно подключить зарядку. Порог готовности — 80%.</p>
+    <small class="muted">В этой версии зарядка моделируется. Для разряженной вещи ожидание — 30 минут. Оператор может ускорить время в разделе «Симулятор».</small>
+   </div>
+   <Button v-if="freshItem.charge_required&&!freshItem.charging_connected&&['charging','ready','available'].includes(freshItem.status)" label="Подключить к зарядке" severity="secondary" :disabled="s.busy" @click="s.act('charge',{item:freshItem.id})"/>
+   <p v-if="freshItem.owner===me.id" class="muted">Это ваша вещь. После публикации пробную аренду можно оформить под другим аккаунтом, например renter.</p>
    <p v-if="freshItem.publish_after" class="muted">Повторная публикация после {{date(freshItem.publish_after)}}</p>
    <Button v-if="['available','ready','charging','paused','quarantine'].includes(freshItem.status)" label="Забрать свою вещь" severity="secondary" :disabled="s.busy" @click="s.act('withdraw',{item:freshItem.id})"/>
   </div>
