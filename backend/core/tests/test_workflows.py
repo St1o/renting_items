@@ -299,3 +299,12 @@ def test_other_users_do_not_see_private_drafts(demo):
     assert item.pk not in [i['id'] for i in visible]
     own=d['o'].get('/api/state/').data['items']
     assert item.pk in [i['id'] for i in own]
+
+
+def test_snapshot_has_stable_cell_and_order_sorting(demo):
+    d=demo
+    third=Cell.objects.create(locker=d["locker"],number=3)
+    second=Cell.objects.create(locker=d["locker"],number=2)
+    d["cell"].door_open=True;d["cell"].save()
+    snapshot=d["a"].get("/api/state/").data
+    assert [c["number"] for c in snapshot["cells"]]==[1,2,3]

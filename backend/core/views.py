@@ -78,18 +78,18 @@ def allowed_photo(user,photo):
 def snapshot(request):
     process_due()
     user=request.user
-    rentals=Rental.objects.select_related("item__owner","renter").all()
+    rentals=Rental.objects.select_related("item__owner","renter").order_by("pk")
     if not user.is_staff:rentals=rentals.filter(Q(renter=user)|Q(item__owner=user))
-    claims=Claim.objects.select_related("item__owner","rental__renter").all()
+    claims=Claim.objects.select_related("item__owner","rental__renter").order_by("pk")
     if not user.is_staff:claims=claims.filter(Q(reporter=user)|Q(item__owner=user)|Q(rental__renter=user))
-    photos=Photo.objects.select_related("item","rental").all()
+    photos=Photo.objects.select_related("item","rental").order_by("pk")
     photos=[p for p in photos if allowed_photo(user,p)]
     events=Event.objects.select_related("actor")
     if not user.is_staff:events=events.filter(Q(actor=user)|Q(item__owner=user)|Q(rental__renter=user))
     visible_items=Item.objects.select_related("owner").all().order_by("pk")
     if not user.is_staff:
         visible_items=visible_items.filter(Q(status__in=["available","reserved","checking","rented","quarantine","charging","paused"])|Q(owner=user)|Q(rental__renter=user)).distinct()
-    ratings=Rating.objects.select_related("user","rental__item")
+    ratings=Rating.objects.select_related("user","rental__item").order_by("pk")
     if not user.is_staff:ratings=ratings.filter(user=user)
     return Response({
         "me":{"id":user.pk,"username":user.username,"name":user.first_name or user.username,"staff":user.is_staff,
@@ -103,11 +103,11 @@ def snapshot(request):
             publish_after=i.publish_after,owner_collect_due=i.owner_collect_due) for i in visible_items],
         "rentals":list(rentals.values("id","item_id","renter_id","renter__username","state","days","total","taken_at",
             "inspection_due","started_at","due_at","returned_at","reserved_until","return_requested_at")),
-        "lockers":list(Locker.objects.values()),
-        "cells":list(Cell.objects.values()),
+        "lockers":list(Locker.objects.order_by("pk").values()),
+        "cells":list(Cell.objects.order_by("locker_id","number").values()),
         "tickets":list(Ticket.objects.filter(active=True).order_by("joined_at","pk").values()),
         "claims":list(claims.values("id","item_id","rental_id","description","status","decision","proposed_amount","liable_user_id","created_at")),
-        "payments":list(Payment.objects.filter(rental__in=rentals).values()),
+        "payments":list(Payment.objects.filter(rental__in=rentals).order_by("pk").values()),
         "photos":[dict(id=p.pk,item_id=p.item_id,rental_id=p.rental_id,kind=p.kind,width=p.width,height=p.height,
             byte_size=p.byte_size,created_at=p.created_at,digest=p.digest,original_name=Path(p.original.name).name) for p in photos],
         "events":[dict(id=e.pk,actor=e.actor.username if e.actor else "Система",kind=e.kind,description=e.description,
