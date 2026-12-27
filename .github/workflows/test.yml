@@ -99,3 +99,33 @@ jobs:
         if: failure()
       - run: docker compose down
         if: always()
+
+  native:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: polka project
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: python scripts/run_local.py --check
+        working-directory: polka project
+      - run: python scripts/run_local.py --prepare-only
+        working-directory: polka project
+      - run: python scripts/smoke_local.py
+        working-directory: polka project
+      - run: cmd /d /c "start-local.cmd --check <nul"
+        if: runner.os == 'Windows'
+        working-directory: polka project
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: native-log-${{ matrix.os }}
+          path: polka project/native-smoke.log

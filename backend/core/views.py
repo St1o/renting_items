@@ -21,7 +21,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import exception_handler as drf_handler
 from .models import *
-from .services import now, sweep, action, event, staff, owns, require
+from .services import now, sweep, action, event, staff, owns, require, lock_clock
 
 def exception_handler(exc, context):
     if isinstance(exc, (ValueError, TypeError, InvalidOperation, DjangoValidationError)):
@@ -34,8 +34,7 @@ def exception_handler(exc, context):
 
 def process_due():
     with transaction.atomic():
-        Clock.objects.get_or_create(pk=1)
-        Clock.objects.select_for_update().get(pk=1)
+        lock_clock()
         sweep()
 
 @api_view(["POST"])
@@ -127,7 +126,7 @@ def mutate(request):
     fingerprint=hashlib.sha256(json.dumps({"kind":kind,"data":data},sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     with transaction.atomic():
         # Global serialization is intentional for the single-computer prototype.
-        Clock.objects.select_for_update().get(pk=1)
+        lock_clock()
         previous=Mutation.objects.filter(actor=request.user,key=key).first()
         if previous:
             require(previous.fingerprint==fingerprint,"Ключ повторно использован для другой команды.")

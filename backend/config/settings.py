@@ -33,9 +33,9 @@ TEMPLATES = [{
     ]},
 }]
 db = urlparse(os.getenv("DATABASE_URL", "postgresql://polka:polka@127.0.0.1:5432/polka"))
-if os.getenv("POLKA_SQLITE_TEST") == "1":
-    # Explicit fallback for tests on machines without PostgreSQL.
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+DATA_DIR = Path(os.getenv("POLKA_DATA_DIR", str(BASE_DIR))).resolve()
+if os.getenv("POLKA_DATABASE") == "sqlite" or os.getenv("POLKA_SQLITE_TEST") == "1":
+    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": DATA_DIR / "db.sqlite3", "OPTIONS": {"timeout": 30}}}
 else:
     DATABASES = {"default": {
         "ENGINE": "django.db.backends.postgresql",
@@ -55,7 +55,7 @@ USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = DATA_DIR / "media"
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.TokenAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],

@@ -1,10 +1,22 @@
 from datetime import timedelta
 from decimal import Decimal
 from django.conf import settings
-from django.db.models import Sum
+from django.db import connection
+from django.db.models import Sum, F
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError, PermissionDenied
 from .models import Clock, Item, Rental, Ticket, Payment, Claim, Event, Rating, Withdrawal, Locker, Cell
+
+def lock_clock():
+    """Caller owns an atomic block; acquire the local prototype's write lock."""
+    if connection.vendor == "sqlite":
+        # Reserve the single SQLite writer before reading the transaction state.
+        Clock.objects.filter(pk=1).update(offset=F("offset"))
+        Clock.objects.get_or_create(pk=1)
+        return Clock.objects.get(pk=1)
+    Clock.objects.get_or_create(pk=1)
+    return Clock.objects.select_for_update().get(pk=1)
+
 
 def now():
     clock, _ = Clock.objects.get_or_create(pk=1)
