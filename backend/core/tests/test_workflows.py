@@ -198,7 +198,8 @@ def test_photo_variants_private_and_original_unchanged(demo):
     p=Photo.objects.get(pk=res.data["id"])
     assert p.original.read()==raw
     with Image.open(p.thumbnail.path) as im:assert im.width<=360
-    assert d["c"].get(f"/api/photos/{p.pk}/preview/").status_code==200
+    response=d["c"].get(f"/api/photos/{p.pk}/preview/")
+    assert response.status_code==200 and "Authorization" in response["Vary"]
     assert d["other_c"].get(f"/api/photos/{p.pk}/preview/").status_code==403
     assert APIClient().get(f"/api/photos/{p.pk}/preview/").status_code==401
 

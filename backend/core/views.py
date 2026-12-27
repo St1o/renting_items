@@ -183,6 +183,7 @@ def photo(request,pk,variant):
     f=getattr(p,variant)
     response=FileResponse(f.open("rb"),content_type=("image/webp" if variant!="original" else "application/octet-stream"))
     response["Cache-Control"]="private, max-age=3600"
+    response["Vary"]="Authorization"
     response["X-Content-Type-Options"]="nosniff"
     return response
 
