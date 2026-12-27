@@ -1,0 +1,51 @@
+name: polka
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: polka
+      POSTGRES_USER: polka
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-polka-local-db}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U polka -d polka"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  backend:
+    build: ./backend
+    environment: &backend_env
+      DATABASE_URL: postgresql://polka:${POSTGRES_PASSWORD:-polka-local-db}@db:5432/polka
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+      POLKA_DEMO_PASSWORD: ${POLKA_DEMO_PASSWORD:?Set POLKA_DEMO_PASSWORD in .env}
+      DJANGO_DEBUG: "1"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend
+      POLKA_SIMULATOR: "1"
+    command: ["sh","/app/entrypoint.sh"]
+    volumes: [media_data:/app/media]
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/health/')"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+  clock:
+    build: ./backend
+    environment: *backend_env
+    command: ["python","manage.py","process_deadlines","--loop"]
+    depends_on:
+      backend: {condition: service_healthy}
+    restart: unless-stopped
+  web:
+    build: ./frontend
+    ports: ["127.0.0.1:8080:80"]
+    depends_on:
+      backend: {condition: service_healthy}
+    restart: unless-stopped
+volumes:
+  postgres_data:
+  media_data:

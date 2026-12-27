@@ -1,0 +1,101 @@
+name: Test Polka
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: polka
+          POSTGRES_PASSWORD: polka
+          POSTGRES_DB: polka
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U polka -d polka"
+          --health-interval 3s --health-timeout 3s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://polka:polka@127.0.0.1:5432/polka
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements-dev.txt
+      - run: python backend/manage.py check
+      - run: python backend/manage.py makemigrations --check --dry-run
+      - run: pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node tests/test.cjs
+  browser:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: polka
+          POSTGRES_PASSWORD: polka
+          POSTGRES_DB: polka
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U polka -d polka"
+          --health-interval 3s --health-timeout 3s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://polka:polka@127.0.0.1:5432/polka
+      POLKA_DEMO_PASSWORD: ci-only-test-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: pip install -r backend/requirements.txt
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: |
+          python backend/manage.py migrate --noinput
+          python backend/manage.py seed_demo
+          python backend/manage.py runserver 127.0.0.1:8000 --noreload > /tmp/backend.log 2>&1 &
+          npm --prefix frontend run dev > /tmp/frontend.log 2>&1 &
+          for i in $(seq 1 40); do
+            curl --fail -s http://127.0.0.1:8000/api/health/ && curl --fail -s http://127.0.0.1:5173/ > /dev/null && break
+            sleep 1
+          done
+          npm --prefix frontend run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-report
+          path: |
+            frontend/test-results
+            frontend/playwright-report
+      - run: cat /tmp/backend.log /tmp/frontend.log
+        if: failure()
+  compose:
+    runs-on: ubuntu-latest
+    env:
+      POLKA_DEMO_PASSWORD: compose-only-password
+      DJANGO_SECRET_KEY: compose-only-random-secret-for-ci
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --wait --wait-timeout 180
+      - run: |
+          curl --fail http://127.0.0.1:8080/
+          curl --fail http://127.0.0.1:8080/api/health/
+          docker compose exec -T backend python manage.py check
+      - run: docker compose logs
+        if: failure()
+      - run: docker compose down
+        if: always()
